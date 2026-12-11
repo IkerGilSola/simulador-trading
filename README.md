@@ -1,5 +1,7 @@
 # Simulador de trading
 
+👉 **Úsalo aquí: [ikergilsola.github.io/simulador-trading](https://ikergilsola.github.io/simulador-trading/)**
+
 Practica trading con **datos reales de Binance** y **dinero ficticio**. El mercado avanza vela a vela, como si fuera en directo, y tú decides cuándo comprar, vender o cerrar.
 
 ## Cómo se juega
