@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador de trading</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: terminal de trading seria pero con pique de videojuego.
+   IDEA: la pantalla de un trader con una cinta de vídeo: el mercado avanza vela a vela y tú decides.
+   PICTURE: el gráfico de velas grande ocupa la pantalla; al lado, la mesa de órdenes.
+   COLOUR and TYPE: terminal oscura en ambos temas, verde y rojo de velas, azul eléctrico para acciones; IBM Plex Sans + Plex Mono para cifras.
+   LAYOUT: barra de mercado arriba, gráfico + panel de órdenes, debajo curva de capital e historial. */
+:root{color-scheme:dark;--bg:#0b0e13;--panel:#121722;--panel2:#171e2b;--line:#222b3a;--ink:#e8edf5;--mut:#8b96a8;--acc:#3d7bff;--up:#16c784;--down:#ea3943;--upbg:#0f2b22;--downbg:#321519}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'IBM Plex Sans',system-ui,sans-serif;overflow-x:clip}
+.num{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{max-width:1400px;margin:0 auto;padding:0 max(3vw,12px)}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:18px 0}
+h1{font:700 clamp(22px,3vw,30px)/1.1 'IBM Plex Sans',sans-serif;margin:0}
+h1 small{display:block;font:400 14px 'IBM Plex Sans';color:var(--mut);margin-top:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input[type=number]{font:15px 'IBM Plex Sans',sans-serif;min-height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+input[type=number]{width:100%;font-family:'IBM Plex Mono',monospace}
+.check{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font-size:14px}
+.check input{accent-color:var(--acc);width:18px;height:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:var(--acc);color:#fff;font:600 15px 'IBM Plex Sans',sans-serif;cursor:pointer;transition:transform .12s,filter .15s}
+.btn:hover:not(:disabled){filter:brightness(1.12)}.btn:active:not(:disabled){transform:scale(.97)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.ghost{background:var(--panel2);border-color:var(--line);color:var(--ink)}
+.btn.long{background:var(--up);color:#04140e}.btn.short{background:var(--down)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px}
+.chartbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:clamp(360px,58vh,640px)}
+#chart{position:absolute;inset:0}
+.ticker{position:absolute;top:10px;left:12px;z-index:3;pointer-events:none;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.ticker b{font-size:17px}.ticker .num{font-size:17px;font-weight:600}
+.loading{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:#0b0e13cc;font-weight:600;color:var(--mut)}
+.side{display:grid;gap:12px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:13px;font-weight:600;color:var(--mut);margin:0 0 8px}
+.bal{font:600 28px/1.1 'IBM Plex Mono',monospace}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-top:6px}.row span:first-child{color:var(--mut)}
+.pos{color:var(--up)}.neg{color:var(--down)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:10px}
+.seg button{flex:1;min-height:38px;border:0;background:var(--panel2);color:var(--ink);font:500 14px 'IBM Plex Mono',monospace;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.acts .btn{min-height:52px;flex-direction:column;gap:0;line-height:1.2}.acts small{font-weight:500;font-size:12px;opacity:.85}
+#closeB{grid-column:1/-1}
+.poscard{border-radius:10px;padding:10px;margin-top:10px;font-size:14px}
+.poscard.L{background:var(--upbg)}.poscard.S{background:var(--downbg)}
+.play{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:10px}.prog i{display:block;height:100%;background:var(--acc);transition:width .2s}
+.keys{font-size:12px;color:var(--mut);margin:8px 0 0}
+kbd{font:12px 'IBM Plex Mono';border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel2)}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:14px 0}
+.eqbox{position:relative;height:220px}
+#eq{position:absolute;inset:0}
+.tbl{max-height:240px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mut);font-weight:500;position:sticky;top:0;background:var(--panel);padding:6px}
+td{padding:6px;border-top:1px solid var(--line)}td.r,th.r{text-align:right}
+.empty{color:var(--mut);font-size:14px;margin:6px 0}
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#05070acc;padding:16px}
+.modal>div{width:min(560px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;animation:pop .35s cubic-bezier(.2,1.3,.4,1) both;max-height:calc(100vh - 32px);overflow:auto}
+.modal h2{font-size:24px;margin:0 0 4px}.modal p{color:var(--mut);margin:0 0 16px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--panel2);border-radius:12px;padding:12px}.stat span{display:block;color:var(--mut);font-size:13px}.stat b{font:600 22px 'IBM Plex Mono',monospace}
+.verdict{margin-top:14px;padding:12px;border-radius:12px;background:var(--panel2);font-weight:500}
+.mact{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,120px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;transition:transform .3s cubic-bezier(.2,1.4,.4,1);z-index:30;max-width:calc(100vw - 32px)}
+.toast.on{transform:translate(-50%,0)}
+.note{color:var(--mut);font-size:13px;padding:6px 0 24px}
+@keyframes pop{from{opacity:0;transform:scale(.92)}}
+@media(max-width:1000px){.main{grid-template-columns:1fr}.lower{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="wrap">
+<header>
+<h1>Simulador de trading<small>Datos reales de Binance, vela a vela. Dinero ficticio: practica sin arriesgar nada.</small></h1>
+<div class="bar">
+<select id="sym" aria-label="Moneda"><option value="BTCUSDT">Bitcoin (BTC)</option><option value="ETHUSDT">Ethereum (ETH)</option><option value="SOLUSDT">Solana (SOL)</option><option value="BNBUSDT">BNB</option><option value="XRPUSDT">XRP</option><option value="DOGEUSDT">Dogecoin (DOGE)</option></select>
+<select id="tf" aria-label="Temporalidad"><option value="1h">Velas de 1 hora</option><option value="4h" selected>Velas de 4 horas</option><option value="1d">Velas de 1 día</option></select>
+<label class="check"><input type="checkbox" id="blind" checked>Fecha a ciegas</label>
+<button class="btn" id="newB" type="button">Nueva partida</button>
+</div>
+</header>
+<div class="main">
+<div class="chartbox"><div id="chart"></div><div class="ticker"><b id="tk"></b><span class="num" id="px"></span><span class="num" id="chg"></span></div><div class="loading" id="loading">Cargando datos…</div></div>
+<aside class="side">
+<div class="card"><h2>Capital</h2><div class="bal num" id="bal">10.000,00 $</div>
+<div class="row"><span>Rentabilidad</span><span class="num" id="ret">0,00 %</span></div>
+<div class="row"><span>Comprar y mantener</span><span class="num" id="hold">0,00 %</span></div></div>
+<div class="card"><h2>Orden</h2>
+<div class="seg" id="size" aria-label="Tamaño de la operación"><button type="button" data-v="10" aria-pressed="false">10 %</button><button type="button" data-v="25" aria-pressed="true">25 %</button><button type="button" data-v="50" aria-pressed="false">50 %</button><button type="button" data-v="100" aria-pressed="false">100 %</button></div>
+<div class="two"><label>Stop loss (%)<input type="number" id="sl" min="0" max="90" step="0.5" value="3"></label><label>Take profit (%)<input type="number" id="tp" min="0" max="500" step="0.5" value="6"></label></div>
+<div class="acts"><button class="btn long" id="longB" type="button">Comprar<small>long ↑</small></button><button class="btn short" id="shortB" type="button">Vender<small>short ↓</small></button><button class="btn ghost" id="closeB" type="button" disabled>Cerrar posición</button></div>
+<div id="posbox"></div>
+<p class="keys">Pon 0 en stop loss o take profit para no usarlo. Comisión: 0,1 % al abrir y al cerrar.</p>
+</div>
+<div class="card"><h2>Reproducción</h2>
+<div class="play"><button class="btn" id="playB" type="button" aria-label="Reproducir">▶ Play</button><button class="btn ghost" id="stepB" type="button" aria-label="Avanzar una vela">+1 vela</button>
+<select id="speed" aria-label="Velocidad"><option value="900">Lento</option><option value="400" selected>Normal</option><option value="150">Rápido</option><option value="50">Muy rápido</option></select></div>
+<div class="prog"><i id="prog" style="width:0"></i></div>
+<div class="row"><span id="left"></span><button class="btn ghost" id="endB" type="button" style="min-height:34px;padding:0 10px;font-size:13px">Terminar</button></div>
+<p class="keys"><kbd>Espacio</kbd> play/pausa · <kbd>→</kbd> +1 vela · <kbd>B</kbd> comprar · <kbd>S</kbd> vender · <kbd>X</kbd> cerrar</p>
+</div>
+</aside>
+</div>
+<div class="lower">
+<div class="card"><h2>Curva de capital</h2><div class="eqbox"><div id="eq"></div></div></div>
+<div class="card"><h2>Operaciones</h2><div class="tbl"><table><thead><tr><th>Tipo</th><th class="r">Entrada</th><th class="r">Salida</th><th class="r">Resultado</th><th>Motivo</th></tr></thead><tbody id="hist"></tbody></table><p class="empty" id="noTr">Aún no has hecho ninguna operación.</p></div></div>
+</div>
+<div class="card" style="margin-bottom:14px"><h2>Tus partidas</h2><div class="tbl"><table><thead><tr><th>Mercado</th><th class="r">Tu resultado</th><th class="r">Comprar y mantener</th><th class="r">Operaciones</th></tr></thead><tbody id="games"></tbody></table><p class="empty" id="noG">Cuando termines una partida aparecerá aquí.</p></div></div>
+<p class="note" id="src"></p>
+</div>
+<div class="modal" id="modal" hidden><div role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">Partida terminada</h2><p id="msub"></p><div class="stats" id="mstats"></div><div class="verdict" id="mverd"></div>
+<div class="mact"><button class="btn ghost" id="mClose" type="button">Ver el gráfico</button><button class="btn" id="mNew" type="button">Jugar otra</button></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FEE=.001,START=150,LOAD=1000,CAP=10000;
+const TF={'1h':3600e3,'4h':14400e3,'1d':864e5};
+const LIST={BTCUSDT:'2017-09-01',ETHUSDT:'2017-09-01',SOLUSDT:'2020-09-01',BNBUSDT:'2017-12-01',XRPUSDT:'2018-06-01',DOGEUSDT:'2019-08-01'};
+const NAME={BTCUSDT:'BTC/USDT',ETHUSDT:'ETH/USDT',SOLUSDT:'SOL/USDT',BNBUSDT:'BNB/USDT',XRPUSDT:'XRP/USDT',DOGEUSDT:'DOGE/USDT'};
+const money=v=>v.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
+const pct=v=>(v>=0?'+':'')+v.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+const cls=(el,v)=>{el.classList.toggle('pos',v>0);el.classList.toggle('neg',v<0)};
+let prec=2;const pf=v=>v.toLocaleString('es-ES',{minimumFractionDigits:prec,maximumFractionDigits:prec});
+const dateFmt=t=>new Date(t*1000).toLocaleString('es-ES',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+let blind=true,D=[],i=0,cash=CAP,pos=null,trades=[],eqData=[],timer=null,size=25,meta={},markers=[],lines=[],over=false;
+
+if(!window.LightweightCharts){$('#loading').textContent='No se pudo cargar la librería del gráfico. Revisa tu conexión y recarga.';throw new Error('lwc')}
+const C=LightweightCharts;
+const chart=C.createChart($('#chart'),{autoSize:true,layout:{background:{type:'solid',color:'#121722'},textColor:'#8b96a8',fontFamily:'IBM Plex Mono'},
+  grid:{vertLines:{color:'#1a2130'},horzLines:{color:'#1a2130'}},rightPriceScale:{borderColor:'#222b3a'},
+  timeScale:{borderColor:'#222b3a',timeVisible:true,rightOffset:6,tickMarkFormatter:t=>blind?'':new Date(t*1000).toLocaleDateString('es-ES',{day:'numeric',month:'short'})},
+  localization:{timeFormatter:t=>blind?'':dateFmt(t)},crosshair:{mode:0}});
+const cs=chart.addCandlestickSeries({upColor:'#16c784',downColor:'#ea3943',borderVisible:false,wickUpColor:'#16c784',wickDownColor:'#ea3943'});
+const vs=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'v',lastValueVisible:false,priceLineVisible:false});
+chart.priceScale('v').applyOptions({scaleMargins:{top:.82,bottom:0}});
+const ec=C.createChart($('#eq'),{autoSize:true,layout:{background:{type:'solid',color:'#121722'},textColor:'#8b96a8',fontFamily:'IBM Plex Mono'},grid:{vertLines:{visible:false},horzLines:{color:'#1a2130'}},
+  timeScale:{visible:false},rightPriceScale:{borderColor:'#222b3a'},handleScroll:false,handleScale:false,crosshair:{mode:0},localization:{timeFormatter:()=>''}});
+const es=ec.addBaselineSeries({baseValue:{type:'price',price:CAP},topLineColor:'#16c784',topFillColor1:'#16c78440',topFillColor2:'#16c78405',bottomLineColor:'#ea3943',bottomFillColor1:'#ea394305',bottomFillColor2:'#ea394340',lineWidth:2,priceFormat:{type:'price',precision:0,minMove:1}});
+
+const vol=c=>({time:c.time,value:c.volume,color:c.close>=c.open?'#16c78455':'#ea394355'});
+function synth(n,tf){const out=[];let p=100+Math.random()*900,t=Math.floor((Date.now()-n*TF[tf])/1000);
+  for(let k=0;k<n;k++){const o=p,dr=(Math.random()-.5)*.04*o,cl=Math.max(.01,o+dr),hi=Math.max(o,cl)*(1+Math.random()*.012),lo=Math.min(o,cl)*(1-Math.random()*.012);
+    out.push({time:t,open:o,high:hi,low:lo,close:cl,volume:500+Math.random()*1500});p=cl;t+=TF[tf]/1000}return out}
+async function fetchK(sym,tf,start){const q=`?symbol=${sym}&interval=${tf}&limit=${LOAD}`+(start?`&startTime=${start}`:'');
+  for(const host of ['https://data-api.binance.vision','https://api.binance.com']){
+    try{const r=await fetch(host+'/api/v3/klines'+q);if(!r.ok)continue;const j=await r.json();
+      if(Array.isArray(j)&&j.length>START+50)return j.map(k=>({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]}))}catch(e){}}
+  return null}
+
+async function load(){
+  stop();$('#modal').hidden=true;$('#loading').hidden=false;$('#loading').textContent='Cargando datos…';
+  const sym=$('#sym').value,tf=$('#tf').value;blind=$('#blind').checked;
+  let start=null;if(blind){const a=Date.parse(LIST[sym]),b=Date.now()-LOAD*TF[tf];if(b>a)start=Math.floor(a+Math.random()*(b-a))}
+  let d=await fetchK(sym,tf,start),src='Binance';
+  if(!d){d=synth(LOAD,tf);src='sim';toast('No se pudo conectar con Binance: se usan datos de ejemplo')}
+  D=d;meta={sym,tf,src,blind};i=START;cash=CAP;pos=null;trades=[];eqData=[];markers=[];over=false;clearLines();
+  const p=D[0].close;prec=p>=1000?2:p>=10?2:p>=1?3:p>=.1?4:5;
+  cs.applyOptions({priceFormat:{type:'price',precision:prec,minMove:1/10**prec}});
+  cs.setData(D.slice(0,i));vs.setData(D.slice(0,i).map(vol));cs.setMarkers([]);
+  eqData=[{time:D[i-1].time,value:CAP}];es.setData(eqData);
+  chart.timeScale().applyOptions({});chart.timeScale().setVisibleLogicalRange({from:i-120,to:i+6});
+  $('#tk').textContent=NAME[sym]+' · '+{'1h':'1h','4h':'4h','1d':'1D'}[tf]+(blind?' · fecha oculta':'');
+  $('#src').textContent=src==='sim'?'Datos simulados de ejemplo (no se pudo conectar con Binance).':'Datos de mercado reales de Binance.'+(blind?' La fecha se revela al terminar la partida.':'');
+  $('#loading').hidden=true;$('#hist').innerHTML='';ui();
+}
+
+const last=()=>D[i-1];
+const pnlAt=px=>pos?pos.side*pos.qty*(px-pos.entry):0;
+const equity=()=>cash+(pos?Math.max(0,pos.margin+pnlAt(last().close)):0);
+
+function step(){if(over)return;if(i>=D.length){finish();return}
+  const c=D[i];cs.update(c);vs.update(vol(c));i++;
+  if(pos)checkExits(c);
+  eqData.push({time:c.time,value:equity()});es.update(eqData[eqData.length-1]);ui();
+  if(i>=D.length){finish()}}
+
+function checkExits(c){const s=pos.side;
+  const liq=pos.entry-s*pos.margin/pos.qty;
+  if(s===1?c.low<=liq:c.high>=liq){close(liq,'Liquidación');return}
+  if(pos.sl){if(s===1&&c.low<=pos.sl){close(Math.min(pos.sl,c.open),'Stop loss');return}if(s===-1&&c.high>=pos.sl){close(Math.max(pos.sl,c.open),'Stop loss');return}}
+  if(pos.tp){if(s===1&&c.high>=pos.tp){close(Math.max(pos.tp,c.open),'Take profit');return}if(s===-1&&c.low<=pos.tp){close(Math.min(pos.tp,c.open),'Take profit');return}}}
+
+function open(side){if(over||!D.length)return;if(pos){toast('Ya tienes una posición abierta: ciérrala primero');return}
+  const amount=cash*size/100;if(amount<1){toast('No te queda capital');return}
+  const px=last().close,margin=amount*(1-FEE),sl=+$('#sl').value||0,tp=+$('#tp').value||0;
+  cash-=amount;pos={side,entry:px,qty:margin/px,margin,amount,time:last().time,
+    sl:sl>0?px*(1-side*sl/100):0,tp:tp>0?px*(1+side*tp/100):0};
+  lines.push(cs.createPriceLine({price:px,color:'#3d7bff',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'Entrada'}));
+  if(pos.sl)lines.push(cs.createPriceLine({price:pos.sl,color:'#ea3943',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'SL'}));
+  if(pos.tp)lines.push(cs.createPriceLine({price:pos.tp,color:'#16c784',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'TP'}));
+  markers.push({time:pos.time,position:side===1?'belowBar':'aboveBar',color:side===1?'#16c784':'#ea3943',shape:side===1?'arrowUp':'arrowDown',text:side===1?'Long':'Short'});
+  cs.setMarkers(markers.slice().sort((a,b)=>a.time-b.time));ui()}
+
+function close(px,why){if(!pos)return;const gross=pos.margin+pnlAt(px),back=Math.max(0,gross-Math.max(0,gross)*FEE),res=back-pos.amount;
+  cash+=back;trades.push({side:pos.side,entry:pos.entry,exit:px,res,pct:res/pos.amount*100,why});
+  markers.push({time:last().time,position:'inBar',color:res>=0?'#16c784':'#ea3943',shape:'circle',text:(res>=0?'+':'')+Math.round(res)+' $'});
+  cs.setMarkers(markers.slice().sort((a,b)=>a.time-b.time));pos=null;clearLines();
+  const tr=trades[trades.length-1];
+  $('#hist').insertAdjacentHTML('afterbegin',`<tr><td class="${tr.side===1?'pos':'neg'}">${tr.side===1?'Long':'Short'}</td><td class="r num">${esc(pf(tr.entry))}</td><td class="r num">${esc(pf(tr.exit))}</td><td class="r num ${tr.res>=0?'pos':'neg'}">${esc(money(tr.res))}</td><td>${esc(why)}</td></tr>`);
+  if(why!=='Manual')toast(`${why}: ${res>=0?'+':''}${money(res)}`);ui()}
+
+function clearLines(){lines.forEach(l=>cs.removePriceLine(l));lines=[]}
+
+function ui(){if(!D.length)return;const c=last(),first=D[START-1].close,e=equity(),r=(e/CAP-1)*100,h=(c.close/first-1)*100;
+  $('#px').textContent=pf(c.close);const ch=(c.close/c.open-1)*100;$('#chg').textContent=pct(ch);cls($('#chg'),ch);
+  $('#bal').textContent=money(e);$('#ret').textContent=pct(r);cls($('#ret'),r);$('#hold').textContent=pct(h);cls($('#hold'),h);
+  $('#closeB').disabled=!pos||over;$('#longB').disabled=$('#shortB').disabled=!!pos||over;
+  if(pos){const u=pnlAt(c.close),up=u/pos.margin*100;
+    $('#posbox').innerHTML=`<div class="poscard ${pos.side===1?'L':'S'}"><div class="row" style="margin:0"><b>${pos.side===1?'Long ↑':'Short ↓'}</b><span class="num ${u>=0?'pos':'neg'}">${esc(money(u))} (${esc(pct(up))})</span></div>
+      <div class="row"><span>Entrada</span><span class="num">${esc(pf(pos.entry))}</span></div>${pos.sl?`<div class="row"><span>Stop loss</span><span class="num">${esc(pf(pos.sl))}</span></div>`:''}${pos.tp?`<div class="row"><span>Take profit</span><span class="num">${esc(pf(pos.tp))}</span></div>`:''}</div>`}
+  else $('#posbox').innerHTML='';
+  const done=i-START,tot=D.length-START;$('#prog').style.width=(done/tot*100)+'%';$('#left').textContent=`Vela ${done} de ${tot}`;
+  $('#noTr').hidden=trades.length>0;$('#playB').textContent=timer?'❚❚ Pausa':'▶ Play';$('#playB').disabled=$('#stepB').disabled=over}
+
+function play(){if(over)return;if(timer){stop();return}timer=setInterval(step,+$('#speed').value);ui()}
+function stop(){clearInterval(timer);timer=null;ui()}
+$('#speed').addEventListener('change',()=>{if(timer){stop();play()}});
+
+function finish(){if(over)return;stop();if(pos)close(last().close,'Fin de partida');over=true;
+  if(blind){blind=false;chart.timeScale().applyOptions({});}
+  const e=equity(),r=(e/CAP-1)*100,h=(last().close/D[START-1].close-1)*100,w=trades.filter(t=>t.res>0).length;
+  let peak=CAP,dd=0;for(const p of eqData){peak=Math.max(peak,p.value);dd=Math.max(dd,(peak-p.value)/peak*100)}
+  const best=trades.length?Math.max(...trades.map(t=>t.res)):0,worst=trades.length?Math.min(...trades.map(t=>t.res)):0;
+  const from=dateFmt(D[START].time).split(',')[0],to=dateFmt(last().time).split(',')[0];
+  $('#msub').textContent=`${NAME[meta.sym]} · del ${from} al ${to}${meta.src==='sim'?' · datos de ejemplo':''}`;
+  const st=[['Capital final',money(e),r],['Tu rentabilidad',pct(r),r],['Comprar y mantener',pct(h),h],['Operaciones',String(trades.length),0],['Acierto',trades.length?Math.round(w/trades.length*100)+' %':'—',0],['Caída máxima',dd?'−'+dd.toFixed(1).replace('.',',')+' %':'0 %',-dd],['Mejor operación',money(best),best],['Peor operación',money(worst),worst]];
+  $('#mstats').innerHTML=st.map(([k,v,s])=>`<div class="stat"><span>${esc(k)}</span><b class="${s>0?'pos':s<0?'neg':''}">${esc(v)}</b></div>`).join('');
+  $('#mverd').textContent=!trades.length?'No has hecho ninguna operación. Prueba a comprar o vender en la siguiente.':r>h?`¡Has ganado al mercado por ${(r-h).toFixed(2).replace('.',',')} puntos! Lo habrías hecho mejor que comprando al principio y esperando.`:`El mercado te ha ganado por ${(h-r).toFixed(2).replace('.',',')} puntos: comprar al principio y no tocar nada habría dado más.`;
+  $('#modal').hidden=false;$('#mNew').focus();saveGame(r,h);ui()}
+
+const GK='simulador-trading-partidas';
+function games(){try{return JSON.parse(localStorage.getItem(GK)||'[]')}catch(e){return[]}}
+function saveGame(r,h){const g=games();g.unshift({m:NAME[meta.sym]+' '+meta.tf,r,h,n:trades.length});try{localStorage.setItem(GK,JSON.stringify(g.slice(0,15)))}catch(e){}showGames()}
+function showGames(){const g=games();$('#noG').hidden=g.length>0;
+  $('#games').innerHTML=g.map(x=>`<tr><td>${esc(x.m)}</td><td class="r num ${x.r>=0?'pos':'neg'}">${esc(pct(+x.r||0))}</td><td class="r num ${x.h>=0?'pos':'neg'}">${esc(pct(+x.h||0))}</td><td class="r num">${esc(String(+x.n||0))}</td></tr>`).join('')}
+
+$('#size').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;size=+b.dataset.v;$('#size').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+$('#longB').addEventListener('click',()=>open(1));$('#shortB').addEventListener('click',()=>open(-1));
+$('#closeB').addEventListener('click',()=>close(last().close,'Manual'));
+$('#playB').addEventListener('click',play);$('#stepB').addEventListener('click',()=>{stop();step()});
+$('#endB').addEventListener('click',finish);$('#newB').addEventListener('click',load);
+$('#mNew').addEventListener('click',load);$('#mClose').addEventListener('click',()=>$('#modal').hidden=true);
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||e.ctrlKey||e.metaKey)return;
+  if(!$('#modal').hidden){if(e.key==='Escape')$('#modal').hidden=true;return}
+  const k=e.key.toLowerCase();if(k===' '){e.preventDefault();play()}else if(k==='arrowright'){e.preventDefault();stop();step()}
+  else if(k==='b')open(1);else if(k==='s')open(-1);else if(k==='x'&&pos)close(last().close,'Manual')});
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2400)}
+showGames();load();
+}
+</script>
+</body></html>
